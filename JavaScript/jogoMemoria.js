@@ -1,37 +1,119 @@
-// --- SELEÇÃO DOS ELEMENTOS DO HTML ---
 const tabuleiro = document.getElementById('tabuleiro');
 const jogadasSpan = document.getElementById('jogadas');
 const tempoSpan = document.getElementById('tempo');
 const tamanhoSpan = document.getElementById('tamanho');
+const modoSpan = document.getElementById('modo'); // Elemento para mostrar o modo
 const verTrapacaBtn = document.getElementById('ver-trapaca');
 const novoJogoBtn = document.getElementById('novo-jogo');
 
-// --- ESTADO DO JOGO ---
-let cartas = []; // Array de objetos que representa o jogo
+let cartas = []; 
 let primeiraCarta = null;
 let segundaCarta = null;
-let travarTabuleiro = false; // Impede cliques durante a verificação
+let travarTabuleiro = false; 
 let jogadas = 0;
 let paresEncontrados = 0;
 let totalPares = 0;
+let jogoIniciado = false; 
+
+
+let segundos = 0; 
+let idIntervalo = null;
+let modoAtual = 'Classico'; // Padrão é 'Classico' ou 'Contra o Tempo'
+
+const TEMPO_LIMITES = {
+    '2': 20,
+    '4': 50,  
+    '6': 100, 
+    '8': 160  
+};
 
 // Símbolos para as cartas (pode ser alterado facilmente)
 const EMOJIS = ['🐶', '🐱', '🐭', '🐹', '🐰', '🦊', '🐻', '🐼', '🐯', '🦁', '🐮', '🐷', '🐸', '🐵', '🐔', '🐧', '🐦', '🐤', '🐺', '🐗', '🐴', '🦄', '🐝', '🐛'];
 
-// ==========================================================
-// TAREFA 1: LÓGICA PRINCIPAL 
-// ==========================================================
+function formatarTempo(totalSegundos) {
+    const tempoAbsoluto = Math.abs(totalSegundos); 
+    const minutos = Math.floor(tempoAbsoluto / 60);
+    const segundosRestantes = tempoAbsoluto % 60;
+    
+    const minutosFormatados = String(minutos).padStart(2, '0');
+    const segundosFormatados = String(segundosRestantes).padStart(2, '0');
+    
+    return `${minutosFormatados}:${segundosFormatados}`;
+}
 
-/**
- * Prepara e embaralha as cartas para o jogo.
- * @param {number} tamanho - A dimensão do tabuleiro (ex: 4 para 4x4).
- */
+function iniciarCronometro() {
+    if (idIntervalo !== null) {
+        return; 
+    }
+
+    const isCountdown = modoAtual === 'Contra o Tempo';
+
+    if (isCountdown) {
+        idIntervalo = setInterval(() => {
+            segundos--; 
+            tempoSpan.textContent = formatarTempo(segundos);
+            
+            if (segundos <= 0) {
+                pararCronometro(true);
+            }
+        }, 1000);
+    } else {
+        idIntervalo = setInterval(() => {
+            segundos++;
+            tempoSpan.textContent = formatarTempo(segundos);
+        }, 1000);
+    }
+
+    console.log(`Timer iniciado em modo: ${modoAtual}`);
+}
+
+
+function pararCronometro(perdeuPorTempo = false) {
+    clearInterval(idIntervalo);
+    idIntervalo = null;
+    
+    if (perdeuPorTempo) {
+        alert(`FIM DE JOGO! Você não conseguiu terminar a tempo (${formatarTempo(0)}). A partida conta como DERROTA.`);
+        // adicionar a lógica para registrar a derrota no histórico**
+    }
+}
+
+function resetarCronometro() {
+    pararCronometro(false); 
+    
+    const tamanhoAtivo = document.querySelector('#seletor-tamanho button.ativo')?.dataset.tamanho || '4';
+
+    if (modoAtual === 'Contra o Tempo') {
+        segundos = TEMPO_LIMITES[tamanhoAtivo] || TEMPO_LIMITES['4']; 
+        modoSpan.textContent = 'Contra o Tempo';
+    } else {
+        segundos = 0; 
+        modoSpan.textContent = 'Clássico';
+    }
+    
+    tempoSpan.textContent = formatarTempo(segundos);
+    jogoIniciado = false; 
+}
+
+window.setModoJogo = function(novoModo) {
+    if (novoModo === 'Classico' || novoModo === 'Contra o Tempo') {
+        modoAtual = novoModo;
+        // Reinicia o jogo para aplicar o novo modo
+        const tamanhoAtivo = document.querySelector('#seletor-tamanho button.ativo')?.dataset.tamanho || '4';
+        iniciarJogo(parseInt(tamanhoAtivo));
+    } else {
+        console.error("Modo de jogo inválido.");
+    }
+}
+
+
+
+// LÓGICA PRINCIPAL DO JOGO
 function embaralharCartas(tamanho) {
     totalPares = (tamanho * tamanho) / 2;
     const simbolosDoJogo = EMOJIS.slice(0, totalPares);
-    const baralho = [...simbolosDoJogo, ...simbolosDoJogo]; // Duplica para formar pares
+    const baralho = [...simbolosDoJogo, ...simbolosDoJogo]; 
 
-    // Algoritmo de embaralhamento Fisher-Yates
     for (let i = baralho.length - 1; i > 0; i--) {
         const j = Math.floor(Math.random() * (i + 1));
         [baralho[i], baralho[j]] = [baralho[j], baralho[i]];
@@ -39,37 +121,27 @@ function embaralharCartas(tamanho) {
     cartas = baralho;
 }
 
-/**
- * Configura e inicia um novo jogo com o tamanho especificado.
- * @param {number} tamanho - A dimensão do tabuleiro.
- */
 window.iniciarJogo = function(tamanho) {
-    // Resetar variáveis
     jogadas = 0;
     paresEncontrados = 0;
     travarTabuleiro = false;
     primeiraCarta = null;
     segundaCarta = null;
 
-    // TAREFA 2: Mostrar mensagem de "Jogo reiniciado!"
-    if (document.querySelector('.carta')) { // Mostra a mensagem apenas se não for a primeira carga
+    resetarCronometro();
+
+    if (document.querySelector('.carta')) { 
         alert('Jogo reiniciado!');
     }
 
-    // TAREFA 4 (Lógica integrada): Resetar contadores na interface
     jogadasSpan.textContent = '0';
     tamanhoSpan.textContent = `${tamanho}x${tamanho}`;
-    // TAREFA 3 (Lógica integrada): Resetar cronômetro
-    
-    tempoSpan.textContent = '00:00';
 
     embaralharCartas(tamanho);
     renderizarTabuleiro(tamanho); 
 }
 
-/**
- * Verifica se as duas cartas viradas formam um par.
- */
+
 function verificarPar() {
     const ehPar = primeiraCarta.dataset.value === segundaCarta.dataset.value;
 
@@ -80,14 +152,6 @@ function verificarPar() {
     }
 }
 
-// ==========================================================
-// TAREFA 2: INTERFACE DINÂMICA (Sua responsabilidade principal)
-// ==========================================================
-
-/**
- * Cria os elementos HTML das cartas e os exibe no tabuleiro.
- * @param {number} tamanho - A dimensão do tabuleiro para estilização.
- */
 function renderizarTabuleiro(tamanho) {
     tabuleiro.innerHTML = '';
     tabuleiro.style.gridTemplateColumns = `repeat(${tamanho}, 1fr)`;
@@ -95,21 +159,22 @@ function renderizarTabuleiro(tamanho) {
     cartas.forEach((simbolo, index) => {
         const cartaDiv = document.createElement('div');
         cartaDiv.classList.add('carta');
-        cartaDiv.dataset.index = index; // Identificador único
-        cartaDiv.dataset.value = simbolo; // O valor para comparação
-        cartaDiv.textContent = '?'; // Começa virada para baixo
-        cartaDiv.addEventListener('click', virarCarta); // Adiciona o evento de clique
+        cartaDiv.dataset.index = index; 
+        cartaDiv.dataset.value = simbolo; 
+        cartaDiv.textContent = '?'; 
+        cartaDiv.addEventListener('click', virarCarta); 
         tabuleiro.appendChild(cartaDiv);
     });
 }
 
-/**
- * Lida com o clique em uma carta, implementando o efeito de virar.
- */
 function virarCarta() {
+    if (!jogoIniciado) {
+        iniciarCronometro();
+        jogoIniciado = true;
+    }
+
     if (travarTabuleiro || this === primeiraCarta) return;
 
-    // TAREFA 2: Implementa o efeito visual de virar a carta
     this.classList.add('virada');
     this.textContent = this.dataset.value;
 
@@ -121,21 +186,16 @@ function virarCarta() {
     segundaCarta = this;
     travarTabuleiro = true;
 
-    // TAREFA 4 (Lógica integrada): Contabiliza a jogada
     jogadas++;
     jogadasSpan.textContent = jogadas;
 
     verificarPar();
 }
 
-/**
- * Mantém os pares corretos virados usando a classe CSS 'par-correto'.
- */
 function desabilitarCartas() {
     primeiraCarta.removeEventListener('click', virarCarta);
     segundaCarta.removeEventListener('click', virarCarta);
 
-    // TAREFA 2: Usa classe CSS para indicar o par correto
     primeiraCarta.classList.add('par-correto');
     segundaCarta.classList.add('par-correto');
     
@@ -144,11 +204,7 @@ function desabilitarCartas() {
     verificarFimDeJogo();
 }
 
-/**
- * Desvira as cartas erradas após um tempo, usando a classe CSS 'erro'.
- */
 function desvirarCartas() {
-    // TAREFA 2: Usa classe CSS para indicar o erro
     primeiraCarta.classList.add('erro');
     segundaCarta.classList.add('erro');
 
@@ -161,29 +217,28 @@ function desvirarCartas() {
     }, 1200);
 }
 
-/**
- * Reseta as variáveis de controle do turno.
- */
 function resetarTurno() {
     [primeiraCarta, segundaCarta, travarTabuleiro] = [null, null, false];
 }
 
-/**
- * Verifica se o jogo terminou e exibe a mensagem de vitória.
- */
 function verificarFimDeJogo() {
     if (paresEncontrados === totalPares) {
-        // TAREFA 3 (Lógica integrada): pararCronometro();
+        pararCronometro(false);
+
+        const tempoFinal = tempoSpan.textContent;
+        const modo = modoSpan.textContent;
+
         setTimeout(() => {
-            // TAREFA 2: Mostra a mensagem "Você venceu!"
-            alert(`Você venceu em ${jogadas} jogadas!`);
+            if (modo === 'Clássico') {
+                alert(`🎉 VOCÊ VENCEU! 🎉\nModo: ${modo}\nJogadas: ${jogadas}\nTempo: ${tempoFinal} (Seu Score!)`);
+            } else {
+                alert(`🎉 VOCÊ VENCEU! 🎉\nModo: ${modo}\nVocê terminou antes do tempo! Tempo Restante: ${tempoFinal}`);
+            }
+            // **adicionar a lógica para registrar a vitória no histórico**
         }, 500);
     }
 }
 
-/**
- * TAREFA 2: Função para o botão "Ver Trapaça".
- */
 function ativarTrapaca() {
     const todasAsCartas = document.querySelectorAll('.carta');
     todasAsCartas.forEach(carta => {
@@ -191,7 +246,6 @@ function ativarTrapaca() {
             carta.textContent = carta.dataset.value;
         }
     });
-    // Desvira as cartas após um tempo para que a trapaça seja momentânea
     setTimeout(() => {
         todasAsCartas.forEach(carta => {
             if (!carta.classList.contains('virada')) {
@@ -201,22 +255,45 @@ function ativarTrapaca() {
     }, 2000);
 }
 
-// --- EVENT LISTENERS ---
+
 document.addEventListener('DOMContentLoaded', () => {
-    iniciarJogo(4); // Inicia o jogo com 4x4 por padrão
+    const seletorTamanho = document.getElementById('controles-jogo'); 
+    const primeiroBotaoTamanho = document.querySelector('#controles-jogo button[data-tamanho]');
+    if (primeiroBotaoTamanho && !document.querySelector('#seletor-tamanho button.ativo')) {
+        primeiroBotaoTamanho.classList.add('ativo');
+    }
+    iniciarJogo(4); 
 });
 
 verTrapacaBtn.addEventListener('click', ativarTrapaca);
 novoJogoBtn.addEventListener('click', () => {
-    const tamanhoAtivo = document.querySelector('#seletor-tamanho button.ativo').dataset.tamanho;
+    const tamanhoAtivo = document.querySelector('#seletor-tamanho button.ativo')?.dataset.tamanho || '4';
     iniciarJogo(parseInt(tamanhoAtivo));
 });
 
-// Adiciona eventos aos botões de tamanho
 document.querySelectorAll('#seletor-tamanho button').forEach(button => {
-    button.addEventListener('click', () => {
-        document.querySelector('#seletor-tamanho button.ativo').classList.remove('ativo');
-        button.classList.add('ativo');
-        iniciarJogo(parseInt(button.dataset.tamanho));
+    button.addEventListener('click', (e) => {
+        const seletorTamanho = e.currentTarget.closest('#seletor-tamanho');
+        if (seletorTamanho) {
+             const botaoAtivo = seletorTamanho.querySelector('button.ativo');
+             if (botaoAtivo) {
+                 botaoAtivo.classList.remove('ativo');
+             }
+        }
+        e.currentTarget.classList.add('ativo');
+        
+        iniciarJogo(parseInt(e.currentTarget.dataset.tamanho));
     });
 });
+botoesModo.forEach(button => {
+        button.addEventListener('click', (e) => {
+            // Remove 'ativo' de todos os botões de modo
+            botoesModo.forEach(btn => btn.classList.remove('ativo'));
+            
+            // Adiciona 'ativo' apenas no botão clicado
+            e.currentTarget.classList.add('ativo');
+            
+            // Define o novo modo e reinicia o jogo
+            setModoJogo(e.currentTarget.dataset.modo);
+        });
+    });
